@@ -1,123 +1,265 @@
+
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
 <title>Harshitha Tex Admin Dashboard</title>
 
 <style>
-
-body{
-    font-family:Poppins,sans-serif;
-    background:#f4f6f9;
-    padding:30px;
+body {
+    font-family: Arial, sans-serif;
+    background: #f4f6f9;
+    padding: 30px;
 }
 
-h1{
-    text-align:center;
-    margin-bottom:30px;
+h1 {
+    text-align: center;
+    margin-bottom: 30px;
 }
 
-table{
-    width:100%;
-    border-collapse:collapse;
-    background:white;
-    box-shadow:0 5px 20px rgba(0,0,0,.1);
+#loginBox {
+    max-width: 350px;
+    margin: 60px auto;
+    padding: 25px;
+    background: white;
+    box-shadow: 0 5px 20px rgba(0,0,0,.1);
 }
 
-th{
-    background:#f28c28;
-    color:white;
-    padding:15px;
+input {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    box-sizing: border-box;
 }
 
-td{
-    padding:15px;
-    border-bottom:1px solid #ddd;
+button {
+    padding: 10px 16px;
+    background: #f28c28;
+    color: white;
+    border: none;
+    cursor: pointer;
+    margin: 5px;
 }
 
-tr:hover{
-    background:#f8f8f8;
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+    box-shadow: 0 5px 20px rgba(0,0,0,.1);
 }
 
+th {
+    background: #f28c28;
+    color: white;
+    padding: 15px;
+}
+
+td {
+    padding: 15px;
+    border-bottom: 1px solid #ddd;
+}
+
+tr:hover {
+    background: #f8f8f8;
+}
+
+#dashboard {
+    display: none;
+    overflow-x: auto;
+}
+
+#status {
+    text-align: center;
+    margin: 15px;
+}
 </style>
-
 </head>
 
 <body>
 
-<h1>Harshitha Tex Inquiries</h1>
+<div id="loginBox">
+    <h2>Admin Login</h2>
 
-<table>
+    <form id="loginForm">
+        <input id="username" type="text"
+            placeholder="Admin Username" required>
 
-<thead>
-<tr>
-<th>Name</th>
-<th>Company</th>
-<th>Email</th>
-<th>Phone</th>
-<th>Message</th>
-<th>Date</th>
-<th>Action</th>
-</tr>
-</thead>
+        <input id="password" type="password"
+            placeholder="Admin Password" required>
 
-<tbody id="tableBody">
+        <button type="submit">Login</button>
+    </form>
 
-</tbody>
+    <p id="loginMessage"></p>
+</div>
 
-</table>
+<div id="dashboard">
+    <h1>Harshitha Tex Inquiries</h1>
+    <button id="logoutButton">Logout</button>
+    <p id="status"></p>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Company</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Message</th>
+                <th>Date</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+</div>
 
 <script>
-async function loadData(){
+const API_URL = "http://localhost:5000/api/inquiry";
+let authHeader = "";
 
-    const response = await fetch("http://localhost:5000/api/inquiry/all");
+const loginForm = document.getElementById("loginForm");
+const loginMessage = document.getElementById("loginMessage");
+const dashboard = document.getElementById("dashboard");
+const loginBox = document.getElementById("loginBox");
+const tableBody = document.getElementById("tableBody");
+const statusText = document.getElementById("status");
 
-    const data = await response.json();
+loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-    let rows = "";
+    const username = document.getElementById("username").value;
+    const password = document.getElementById("password").value;
+
+    authHeader = "Basic " + btoa(username + ":" + password);
+
+    try {
+        const response = await fetch(`${API_URL}/all`, {
+            headers: {
+                Authorization: authHeader
+            }
+        });
+
+        if (response.status === 401) {
+            authHeader = "";
+            loginMessage.textContent = "Invalid username or password.";
+            return;
+        }
+
+        if (!response.ok) {
+            throw new Error("Unable to load inquiries.");
+        }
+
+        const data = await response.json();
+
+        loginBox.style.display = "none";
+        dashboard.style.display = "block";
+
+        document.getElementById("password").value = "";
+        displayData(data);
+
+    } catch (error) {
+        authHeader = "";
+        loginMessage.textContent =
+            "Could not connect to the backend. Check that the server is running.";
+    }
+});
+
+function displayData(data) {
+    tableBody.replaceChildren();
+
+    statusText.textContent = data.length
+        ? `${data.length} inquiry(s) found.`
+        : "No inquiries available.";
 
     data.forEach(item => {
+        const row = document.createElement("tr");
 
-        rows += `
-        <tr>
-            <td>${item.name}</td>
-            <td>${item.company}</td>
-            <td>${item.email}</td>
-            <td>${item.phone}</td>
-            <td>${item.message}</td>
-            <td>${new Date(item.created_at).toLocaleString()}</td>
-            <td>
-                <button onclick="deleteInquiry('${item.id}')">Delete</button>
-            </td>
-        </tr>
-        `;
+        [
+            item.name,
+            item.company,
+            item.email,
+            item.phone,
+            item.message,
+            new Date(item.created_at).toLocaleString()
+        ].forEach(value => {
+            const cell = document.createElement("td");
+            cell.textContent = value ?? "";
+            row.appendChild(cell);
+        });
 
+        const actionCell = document.createElement("td");
+        const deleteButton = document.createElement("button");
+
+        deleteButton.textContent = "Delete";
+        deleteButton.addEventListener("click", () => {
+            deleteInquiry(item.id);
+        });
+
+        actionCell.appendChild(deleteButton);
+        row.appendChild(actionCell);
+        tableBody.appendChild(row);
     });
-
-    document.getElementById("tableBody").innerHTML = rows;
 }
 
-loadData();
-
 async function deleteInquiry(id) {
-    const confirmDelete = confirm("Are you sure you want to delete this inquiry?");
-
-    if (!confirmDelete) {
+    if (!confirm("Are you sure you want to delete this inquiry?")) {
         return;
     }
 
-    const response = await fetch(`http://localhost:5000/api/inquiry/${id}`, {
-        method: "DELETE"
+    try {
+        const response = await fetch(`${API_URL}/${id}`, {
+            method: "DELETE",
+            headers: {
+                Authorization: authHeader
+            }
+        });
+
+        if (response.status === 401) {
+            logout();
+            return;
+        }
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "Delete failed.");
+        }
+
+        alert(result.message);
+        loadData();
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function loadData() {
+    const response = await fetch(`${API_URL}/all`, {
+        headers: {
+            Authorization: authHeader
+        }
     });
 
-    const result = await response.json();
+    if (!response.ok) {
+        throw new Error("Unable to refresh inquiries.");
+    }
 
-    alert(result.message);
-
-    loadData();
+    const data = await response.json();
+    displayData(data);
 }
+
+function logout() {
+    authHeader = "";
+    dashboard.style.display = "none";
+    loginBox.style.display = "block";
+    loginForm.reset();
+    loginMessage.textContent = "";
+}
+
+document.getElementById("logoutButton")
+    .addEventListener("click", logout);
 </script>
 
 </body>
