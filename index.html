@@ -199,7 +199,7 @@ form.addEventListener("submit",async function(e){
     message:document.getElementById("message").value
   };
   try{
-    const response=await fetch("http://localhost:5000/api/inquiry",{
+    const response=await fetch("https://harshitha-tex-company-website.onrender.com/api/inquiry",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify(data)
