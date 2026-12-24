@@ -2,13 +2,22 @@ const express = require("express");
 const router = express.Router();
 const db = require("./db");
 const nodemailer = require("nodemailer");
+const dns = require("node:dns");
 
-// Gmail email notification setup
+// Prefer IPv4 because the Render logs show Gmail IPv6 is unreachable.
+dns.setDefaultResultOrder("ipv4first");
+
+// Gmail SMTP using port 587 with STARTTLS.
 const transporter = nodemailer.createTransport({
-    service: "gmail",
+    host: "smtp.gmail.com",
+    port: 587,
+    secure: false,
     auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS
+    },
+    tls: {
+        minVersion: "TLSv1.2"
     },
     connectionTimeout: 10000,
     greetingTimeout: 10000,
@@ -45,7 +54,7 @@ router.post("/", (req, res) => {
             message: "Inquiry Submitted Successfully"
         });
 
-        // Send the notification separately so Gmail cannot keep the form loading.
+        // Send the email separately so SMTP cannot keep the form loading.
         if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !process.env.NOTIFY_EMAIL) {
             console.error("Email notification skipped: email environment variables are missing.");
             return;
