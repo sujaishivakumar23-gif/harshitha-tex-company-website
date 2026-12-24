@@ -9,7 +9,10 @@ const transporter = nodemailer.createTransport({
     auth: {
         user: process.env.EMAIL_USER,
         pass: process.env.EMAIL_PASS
-    }
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000
 });
 
 router.get("/", (req, res) => {
@@ -36,13 +39,16 @@ router.post("/", (req, res) => {
 
         console.log("DATA SAVED TO MYSQL");
 
-        // Keep the inquiry successful even if the email notification fails.
+        // Respond immediately after the inquiry is safely saved.
+        res.status(200).json({
+            success: true,
+            message: "Inquiry Submitted Successfully"
+        });
+
+        // Send the notification separately so Gmail cannot keep the form loading.
         if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !process.env.NOTIFY_EMAIL) {
             console.error("Email notification skipped: email environment variables are missing.");
-            return res.status(200).json({
-                success: true,
-                message: "Inquiry Submitted Successfully"
-            });
+            return;
         }
 
         const mailOptions = {
@@ -67,13 +73,6 @@ ${message || "No message provided"}`
             } else {
                 console.log("Inquiry notification email sent:", info.messageId);
             }
-
-            // The inquiry is already saved in MySQL, so return success
-            // even if the notification email could not be delivered.
-            return res.status(200).json({
-                success: true,
-                message: "Inquiry Submitted Successfully"
-            });
         });
     });
 });
