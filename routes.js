@@ -1,6 +1,16 @@
 const express = require("express");
 const router = express.Router();
 const db = require("./db");
+const nodemailer = require("nodemailer");
+
+// Gmail email notification setup
+const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS
+    }
+});
 
 router.get("/", (req, res) => {
     res.send("Inquiry Route Working with MySQL");
@@ -10,7 +20,7 @@ router.post("/", (req, res) => {
     const { name, company, email, phone, message } = req.body;
 
     const sql = `
-        INSERT INTO inquiries 
+        INSERT INTO inquiries
         (name, company, email, phone, message)
         VALUES (?, ?, ?, ?, ?)
     `;
@@ -26,9 +36,44 @@ router.post("/", (req, res) => {
 
         console.log("DATA SAVED TO MYSQL");
 
-        res.status(200).json({
-            success: true,
-            message: "Inquiry Submitted Successfully"
+        // Keep the inquiry successful even if the email notification fails.
+        if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !process.env.NOTIFY_EMAIL) {
+            console.error("Email notification skipped: email environment variables are missing.");
+            return res.status(200).json({
+                success: true,
+                message: "Inquiry Submitted Successfully"
+            });
+        }
+
+        const mailOptions = {
+            from: `"Harshitha Tex Website" <${process.env.EMAIL_USER}>`,
+            to: process.env.NOTIFY_EMAIL,
+            replyTo: email || undefined,
+            subject: `New website inquiry from ${name || "Website visitor"}`,
+            text: `A new inquiry has been submitted through the Harshitha Tex website.
+
+Name: ${name || "Not provided"}
+Company: ${company || "Not provided"}
+Email: ${email || "Not provided"}
+Phone: ${phone || "Not provided"}
+
+Message:
+${message || "No message provided"}`
+        };
+
+        transporter.sendMail(mailOptions, (mailErr, info) => {
+            if (mailErr) {
+                console.error("Email Notification Failed:", mailErr.message);
+            } else {
+                console.log("Inquiry notification email sent:", info.messageId);
+            }
+
+            // The inquiry is already saved in MySQL, so return success
+            // even if the notification email could not be delivered.
+            return res.status(200).json({
+                success: true,
+                message: "Inquiry Submitted Successfully"
+            });
         });
     });
 });
