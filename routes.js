@@ -1,28 +1,48 @@
 const express = require("express");
 const router = express.Router();
 const db = require("./db");
-const nodemailer = require("nodemailer");
-const dns = require("node:dns");
 
-// Prefer IPv4 because the Render logs show Gmail IPv6 is unreachable.
-dns.setDefaultResultOrder("ipv4first");
+// Send inquiry notifications through Resend's HTTPS API.
+// Node.js 18+ provides the built-in fetch function.
+async function sendInquiryNotification({ name, company, email, phone, message }) {
+    if (!process.env.RESEND_API_KEY || !process.env.NOTIFY_EMAIL) {
+        console.error("Email notification skipped: RESEND_API_KEY or NOTIFY_EMAIL is missing.");
+        return;
+    }
 
-// Gmail SMTP using port 587 with STARTTLS.
-const transporter = nodemailer.createTransport({
-    host: "smtp.gmail.com",
-    port: 587,
-    secure: false,
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    },
-    tls: {
-        minVersion: "TLSv1.2"
-    },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000
-});
+    const emailPayload = {
+        from: process.env.EMAIL_FROM || "Harshitha Tex Website <website@harshithatex.com>",
+        to: [process.env.NOTIFY_EMAIL],
+        subject: `New website inquiry from ${name || "Website visitor"}`,
+        text: `A new inquiry has been submitted through the Harshitha Tex website.\n\nName: ${name || "Not provided"}\nCompany: ${company || "Not provided"}\nEmail: ${email || "Not provided"}\nPhone: ${phone || "Not provided"}\n\nMessage:\n${message || "No message provided"}`
+    };
+
+    if (email) {
+        emailPayload.reply_to = email;
+    }
+
+    try {
+        const response = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+                "Authorization": `Bearer ${process.env.RESEND_API_KEY}`,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(emailPayload)
+        });
+
+        const responseBody = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+            console.error("Resend email notification failed:", response.status, responseBody);
+            return;
+        }
+
+        console.log("Inquiry notification email accepted by Resend:", responseBody.id);
+    } catch (error) {
+        console.error("Resend email notification request failed:", error.message);
+    }
+}
 
 router.get("/", (req, res) => {
     res.send("Inquiry Route Working with MySQL");
@@ -54,35 +74,8 @@ router.post("/", (req, res) => {
             message: "Inquiry Submitted Successfully"
         });
 
-        // Send the email separately so SMTP cannot keep the form loading.
-        if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS || !process.env.NOTIFY_EMAIL) {
-            console.error("Email notification skipped: email environment variables are missing.");
-            return;
-        }
-
-        const mailOptions = {
-            from: `"Harshitha Tex Website" <${process.env.EMAIL_USER}>`,
-            to: process.env.NOTIFY_EMAIL,
-            replyTo: email || undefined,
-            subject: `New website inquiry from ${name || "Website visitor"}`,
-            text: `A new inquiry has been submitted through the Harshitha Tex website.
-
-Name: ${name || "Not provided"}
-Company: ${company || "Not provided"}
-Email: ${email || "Not provided"}
-Phone: ${phone || "Not provided"}
-
-Message:
-${message || "No message provided"}`
-        };
-
-        transporter.sendMail(mailOptions, (mailErr, info) => {
-            if (mailErr) {
-                console.error("Email Notification Failed:", mailErr.message);
-            } else {
-                console.log("Inquiry notification email sent:", info.messageId);
-            }
-        });
+        // Email delivery runs separately and cannot keep the form loading.
+        void sendInquiryNotification({ name, company, email, phone, message });
     });
 });
 
